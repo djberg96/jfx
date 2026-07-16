@@ -23,7 +23,7 @@
  * questions.
  */
 
-#if defined __linux__
+#if defined __linux__ || defined __FreeBSD__
 #if defined _ENABLE_PANGO
 
 #include <jni.h>
@@ -461,4 +461,4 @@ JNIEXPORT void JNICALL OS_NATIVE(pango_1font_1description_1free)
 }
 
 #endif /* ENABLE_PANGO */
-#endif /* __linux__ */
+#endif /* __linux__ || __FreeBSD__ */

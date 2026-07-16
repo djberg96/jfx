@@ -23,7 +23,7 @@
  * questions.
  */
 
-#if defined __linux__ || ANDROID_NDK
+#if defined __linux__ || defined __FreeBSD__ || ANDROID_NDK
 #if defined _ENABLE_PANGO || _ENABLE_HARFBUZZ
 
 #include <jni.h>
@@ -696,4 +696,4 @@ JNIEXPORT jboolean JNICALL JNICALL OS_NATIVE(isHarfbuzzEnabled)
 }
 
 #endif /* ENABLE_PANGO || ENABLE_HARFBUZZ */
-#endif /* __linux__ || ANDROID_NDK */
+#endif /* __linux__ || __FreeBSD__ || ANDROID_NDK */

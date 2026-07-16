@@ -39,6 +39,10 @@
 #ifndef TARGET_OS_LINUX
 #define TARGET_OS_LINUX 1
 #endif
+#elif defined(FREEBSD)
+#ifndef TARGET_OS_FREEBSD
+#define TARGET_OS_FREEBSD 1
+#endif
 #endif
 
 // Whether to print debugging messages, etc.

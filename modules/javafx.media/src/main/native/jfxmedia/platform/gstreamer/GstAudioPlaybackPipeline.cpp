@@ -163,7 +163,7 @@ uint32_t CGstAudioPlaybackPipeline::Init()
     ((CGstMediaManager*)pManager)->StartMainLoop();
 
     // Check if we have static pipeline
-#if TARGET_OS_LINUX | TARGET_OS_MAC | TARGET_OS_WIN32
+#if TARGET_OS_LINUX | TARGET_OS_FREEBSD | TARGET_OS_MAC | TARGET_OS_WIN32
     if (m_pOptions->GetPipelineType() == CPipelineOptions::kAudioSourcePipeline)
     {
         // For pipeline with separate audio source we need to check AUDIO_PARSER.
@@ -190,10 +190,10 @@ uint32_t CGstAudioPlaybackPipeline::Init()
         if (m_Elements[AV_DEMUXER] == NULL)
             bStaticDecoderBin = true;
     }
-#else // TARGET_OS_LINUX | TARGET_OS_MAC | TARGET_OS_WIN32
+#else // TARGET_OS_LINUX | TARGET_OS_FREEBSD | TARGET_OS_MAC | TARGET_OS_WIN32
     if (m_Elements[AUDIO_PARSER] == NULL && m_Elements[AV_DEMUXER] == NULL)
         bStaticDecoderBin = true;
-#endif // TARGET_OS_LINUX | TARGET_OS_MAC | TARGET_OS_WIN32
+#endif // TARGET_OS_LINUX | TARGET_OS_FREEBSD | TARGET_OS_MAC | TARGET_OS_WIN32
 
     if (bStaticDecoderBin)
     {

@@ -23,7 +23,7 @@
  * questions.
  */
 
-#if defined (__linux__) && ! defined (ANDROID_NDK)
+#if (defined (__linux__) || defined(__FreeBSD__)) && ! defined (ANDROID_NDK)
 
 #include <string.h>
 #include <stdio.h>
@@ -853,4 +853,4 @@ Java_com_sun_javafx_font_FontConfigManager_populateMapsNative
 }
 
 
-#endif /* __linux__ */
+#endif /* __linux__ || __FreeBSD__ */

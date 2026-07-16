@@ -341,6 +341,7 @@ ext.IS_RISCV64 = OS_ARCH.toLowerCase().contains("riscv64")
 ext.IS_MAC = OS_NAME.contains("mac") || OS_NAME.contains("darwin")
 ext.IS_WINDOWS = OS_NAME.contains("windows")
 ext.IS_LINUX = OS_NAME.contains("linux")
+ext.IS_FREEBSD = OS_NAME.contains("freebsd")
 
 ext.MAVEN_GROUP_ID = "org.openjfx"
 
@@ -352,12 +353,12 @@ ext.enableNativeAll='--enable-native-access=javafx.graphics,javafx.media,javafx.
 // at present building on PI is not supported, but we would only need to make
 // some changes on assumptions on what should be built (like SWT / Swing) and
 // such and we could probably make it work.
-if (!IS_MAC && !IS_WINDOWS && !IS_LINUX) fail("Unsupported build OS ${OS_NAME}")
+if (!IS_MAC && !IS_WINDOWS && !IS_LINUX && !IS_FREEBSD) fail("Unsupported build OS ${OS_NAME}")
 if (IS_WINDOWS && OS_ARCH != "x86" && OS_ARCH != "amd64" && !IS_AARCH64) {
     logger.warn("Unknown and unsupported build architecture: $OS_ARCH")
 } else if (IS_MAC && OS_ARCH != "x86_64" && OS_ARCH != "aarch64") {
     logger.warn("Unknown and unsupported build architecture: $OS_ARCH")
-} else if (IS_LINUX && OS_ARCH != "i386" && OS_ARCH != "amd64" && !IS_AARCH64 && !IS_LOONGARCH64 && !IS_RISCV64) {
+} else if ((IS_LINUX || IS_FREEBSD) && OS_ARCH != "i386" && OS_ARCH != "amd64" && !IS_AARCH64 && !IS_LOONGARCH64 && !IS_RISCV64) {
     logger.warn("Unknown and unsupported build architecture: $OS_ARCH")
 }
 
@@ -445,7 +446,7 @@ defineProperty("BUILD_WORKING_LIBAV", "false")
 ext.IS_BUILD_WORKING_LIBAV = IS_LINUX ? Boolean.parseBoolean(BUILD_WORKING_LIBAV) : false
 
 // COMPILE_PANGO specifies whether to build javafx_font_pango.
-defineProperty("COMPILE_PANGO", "${IS_LINUX}")
+defineProperty("COMPILE_PANGO", "${IS_LINUX || IS_FREEBSD}")
 ext.IS_COMPILE_PANGO = Boolean.parseBoolean(COMPILE_PANGO)
 
 // COMPILE_HARFBUZZ specifies whether to use Harfbuzz.
@@ -707,7 +708,7 @@ defineProperty("MAVEN_VERSION", IS_MAVEN_PUBLISH ? (IS_MILESTONE_FCS ? "${RELEAS
 // Check whether the COMPILE_TARGETS property has been specified (if so, it was done by
 // the user and not by this script). If it has not been defined then default
 // to building the normal desktop build for this machine
-project.ext.set("defaultHostTarget", IS_MAC ? "mac" : IS_WINDOWS ? "win" : IS_LINUX ? "linux" : "");
+project.ext.set("defaultHostTarget", IS_MAC ? "mac" : IS_WINDOWS ? "win" : IS_LINUX ? "linux" : IS_FREEBSD ? "freebsd" : "");
 defineProperty("COMPILE_TARGETS", "$defaultHostTarget")
 
 // Flag indicating whether to import cross compile tools
@@ -1389,7 +1390,7 @@ compileTargets { t ->
     if (!targetProperties.containsKey('includeMonocle')) targetProperties.includeMonocle = false
     if (!targetProperties.containsKey('includeEGL')) targetProperties.includeEGL = false
 
-    if (!targetProperties.containsKey('includeGTK')) targetProperties.includeGTK = IS_LINUX
+    if (!targetProperties.containsKey('includeGTK')) targetProperties.includeGTK = IS_LINUX || IS_FREEBSD
 
     if (!targetProperties.containsKey('modLibDest')) targetProperties.modLibDest = targetProperties.libDest
 
@@ -1535,7 +1536,7 @@ logger.quiet("minimum jdk version: ${jfxBuildJdkVersionMin}")
 logger.quiet("minimum jdk build number: ${jfxBuildJdkBuildnumMin}")
 logger.quiet("Java target version: ${JAVA_TARGET_VERSION}")
 
-if (IS_LINUX) {
+if (IS_LINUX || IS_FREEBSD) {
     logger.quiet("GCC version: ${jfxBuildLinuxGccVersion}")
 } else if (IS_WINDOWS) {
     logger.quiet("MSVC version: ${jfxBuildWindowsMsvcVersion}")
@@ -2624,7 +2625,7 @@ project(":graphics") {
                 } else if (IS_MAC) {
                     args += [ "-mtl" ]
                 }
-                if (IS_LINUX | IS_INCLUDE_ES2) {
+                if (IS_LINUX || IS_FREEBSD || IS_INCLUDE_ES2) {
                     args += [ "-es2" ]
                 }
                 args += ["$settings.outputs", "$settings.fileName"]
@@ -2724,7 +2725,7 @@ project(":graphics") {
                 } else if (IS_MAC) {
                     args += [ "-mtl" ]
                 }
-                if (IS_LINUX | IS_INCLUDE_ES2) {
+                if (IS_LINUX || IS_FREEBSD || IS_INCLUDE_ES2) {
                     args += [ "-es2" ]
                 }
                 args += ["-name", "$file"]
@@ -3195,7 +3196,7 @@ project(":swt") {
 
         jvmArgs enableNativeGraphics
 
-        if (IS_LINUX) {
+        if (IS_LINUX || IS_FREEBSD) {
             environment "GDK_BACKEND", "x11"
         }
 
@@ -3357,7 +3358,7 @@ project(":media") {
     compileTargets { t->
         def targetProperties = project.rootProject.ext[t.upper]
         def nativeOutputDir = file("${buildDir}/native/${t.name}")
-        def projectDir = t.name.startsWith("arm") ? "linux" : t.name
+        def projectDir = (t.name.startsWith("arm") || t.name == "freebsd") ? "linux" : t.name
         def mediaProperties = targetProperties.media
         // Makefile for OSX needs to know if we're building for parfait
         def compileParfait = IS_COMPILE_PARFAIT ? "true" : "false"
@@ -3432,7 +3433,7 @@ project(":media") {
 
             buildNative.dependsOn buildPlugins
 
-            if (t.name == "linux") {
+            if (t.name == "linux" || t.name == "freebsd") {
                 // Pre-defined command line arguments
                 def cfgCMDArgs = ["sh", "configure"]
                 def commonCfgArgs = ["--enable-shared", "--disable-debug", "--disable-static", "--disable-asm", "--disable-doc", "--disable-programs", "--disable-everything", "--extra-cflags=\"-Wno-error=incompatible-pointer-types\""]
@@ -4065,8 +4066,9 @@ project(":web") {
 
                     } else if (t.name == "mac") {
                         cmakeArgs = " $cmakeArgs -DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_MIN_VERSION -DCMAKE_OSX_SYSROOT=$MACOSX_SDK_PATH"
-                    } else if (t.name == "linux") {
-                        cmakeArgs = " $cmakeArgs -DCMAKE_SYSTEM_NAME=Linux"
+                    } else if (t.name == "linux" || t.name == "freebsd") {
+                        def cmakeSystemName = t.name == "freebsd" ? "FreeBSD" : "Linux"
+                        cmakeArgs = " $cmakeArgs -DCMAKE_SYSTEM_NAME=${cmakeSystemName}"
                         if (IS_64) {
                             if (IS_AARCH64) {
                                 cmakeArgs = "$cmakeArgs -DCMAKE_SYSTEM_PROCESSOR=aarch64"
@@ -5173,7 +5175,7 @@ configurations {
 }
 
 if (IS_STUB_RUNTIME_OPENJFX) {
-    def String platform = IS_MAC ? "mac" : IS_WINDOWS ? "win" : IS_LINUX ? "linux" : ""
+    def String platform = IS_MAC ? "mac" : IS_WINDOWS ? "win" : IS_LINUX ? "linux" : IS_FREEBSD ? "freebsd" : ""
     dependencies {
         openjfxStubs "org.openjfx:javafx-media:$STUB_RUNTIME_OPENJFX:$platform@jar"
         openjfxStubs "org.openjfx:javafx-web:$STUB_RUNTIME_OPENJFX:$platform@jar"
@@ -5392,9 +5394,9 @@ compileTargets { t ->
             from srcLegalDir
             into dstLegalDir
 
-            // Include gcc.md only on Linux
+            // Include gcc.md only on Linux and FreeBSD
             // FIXME: implement a more general solution; see JDK-8247948
-            if (!IS_LINUX) {
+            if (!IS_LINUX && !IS_FREEBSD) {
                 exclude("gcc.md")
             }
 
@@ -5472,9 +5474,9 @@ compileTargets { t ->
 
             into dstLegalDir
 
-            // Include gcc.md only on Linux
+            // Include gcc.md only on Linux and FreeBSD
             // FIXME: implement a more general solution; see JDK-8247948
-            if (!IS_LINUX) {
+            if (!IS_LINUX && !IS_FREEBSD) {
                 exclude("gcc.md")
             }
 
@@ -5857,7 +5859,7 @@ compileTargets { t ->
                     // OSX media natives
                     [ "jfxmedia_qtkit", "jfxmedia_avf", "glib-lite" ].each { name ->
                         from ("${mediaProject.buildDir}/native/${t.name}/${mediaBuildType}/${library(name)}") }
-                } else if (t.name == "linux") {
+                } else if (t.name == "linux" || t.name == "freebsd") {
                     from("${mediaProject.buildDir}/native/${t.name}/${mediaBuildType}") { include "libavplugin*.so" }
                 } else from ("${mediaProject.buildDir}/native/${t.name}/${mediaBuildType}/${library("glib-lite")}")
             } else {
@@ -5870,7 +5872,7 @@ compileTargets { t ->
                     // copy libjfxmedia_{avf,qtkit}.dylib if they exist
                     [ "jfxmedia_qtkit", "jfxmedia_avf", "glib-lite" ].each { name ->
                         from ("$MEDIA_STUB/${library(name)}") }
-                } else if (t.name == "linux") {
+                } else if (t.name == "linux" || t.name == "freebsd") {
                     from(MEDIA_STUB) { include "libavplugin*.so" }
                 }
                 else if (t.name != "android"  && t.name != "dalvik" ) {

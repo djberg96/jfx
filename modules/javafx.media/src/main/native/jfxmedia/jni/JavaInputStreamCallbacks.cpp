@@ -26,7 +26,7 @@
 #include "JavaInputStreamCallbacks.h"
 #include "JniUtils.h"
 #include <Common/VSMemory.h>
-#if TARGET_OS_LINUX
+#if TARGET_OS_LINUX || TARGET_OS_FREEBSD
 #include <stdlib.h>
 #include <string.h>
 #endif // TARGET_OS_LINUX

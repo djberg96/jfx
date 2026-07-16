@@ -182,7 +182,7 @@ bool CGstAVPlaybackPipeline::IsCodecSupported(GstCaps *pCaps)
             mimetype = gst_structure_get_name (s);
             if (mimetype != NULL)
             {
-#if TARGET_OS_WIN32 | TARGET_OS_LINUX
+#if TARGET_OS_WIN32 | TARGET_OS_LINUX | TARGET_OS_FREEBSD
                 if (strstr(mimetype, "video/x-h264") != NULL) // H.264
                 {
                     gboolean is_supported = FALSE;
@@ -213,13 +213,13 @@ bool CGstAVPlaybackPipeline::IsCodecSupported(GstCaps *pCaps)
                         return FALSE;
                     }
                 }
-#else // TARGET_OS_WIN32 | TARGET_OS_LINUX
+#else // TARGET_OS_WIN32 | TARGET_OS_LINUX | TARGET_OS_FREEBSD
                 if (strstr(mimetype, "video/unsupported") != NULL)
                 {
                     m_videoCodecErrorCode = ERROR_MEDIA_VIDEO_FORMAT_UNSUPPORTED;
                     return FALSE;
                 }
-#endif // TARGET_OS_WIN32 | TARGET_OS_LINUX
+#endif // TARGET_OS_WIN32 | TARGET_OS_LINUX | TARGET_OS_FREEBSD
             }
         }
     }

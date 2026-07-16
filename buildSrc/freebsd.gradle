@@ -1,0 +1,317 @@
+/*
+ * Copyright (c) 2013, 2025, Oracle and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Oracle designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
+ * or visit www.oracle.com if you need additional information or have any
+ * questions.
+ */
+
+import org.gradle.process.ExecOperations
+
+def execOps = project.services.get(ExecOperations)
+
+ext.FREEBSD = [:]
+
+// Glass Gtk is built with GTK+ 3. It is not compatible with other major GTK versions (e.g., GTK 2 or GTK 4).
+// Requires GTK+ 3.20.0 or newer
+def gtk3MinMinorVersion = "20"
+def gtk3MinMicroVersion = "0"
+def gtk3MinVersion = "3.%s.%s".formatted(gtk3MinMinorVersion, gtk3MinMicroVersion)
+
+// Declare whether this particular target file applies to the current system
+FREEBSD.canBuild = IS_FREEBSD;
+if (!FREEBSD.canBuild) return;
+
+// All desktop related packages should be built, except SWT. The build only
+// carries SWT binary artifacts for macOS, Windows, and Linux.
+FREEBSD.compileSwing = true;
+FREEBSD.compileSWT = false;
+
+// Libraries end up in the lib/$OS_ARCH directory for FreeBSD
+FREEBSD.libDest = "lib"
+
+// Lambda for naming the generated libs
+FREEBSD.library = { name -> return (IS_STATIC_BUILD ? "lib${name}.a" : "lib${name}.so") as String }
+
+// A set of common parameters to use for both compiling and linking
+def commonFlags = [
+        "-fno-strict-aliasing", "-fPIC", "-fno-omit-frame-pointer", // optimization flags
+        "-fstack-protector",
+        "-Wextra", "-Wall", "-Wformat-security", "-Wno-unused", "-Wno-parentheses"] // warning flags
+
+if (OS_ARCH == "i386") {
+    commonFlags += "-m32"
+}
+
+if (IS_STATIC_BUILD) {
+    commonFlags += "-DSTATIC_BUILD"
+}
+
+// Specify the compilation parameters and link parameters
+def cppFlags = [
+        commonFlags, "-I$JDK_HOME/include", "-I$JDK_HOME/include/freebsd", "-c",
+        "-ffunction-sections", "-fdata-sections",
+        IS_DEBUG_NATIVE ? ["-ggdb", "-DVERBOSE"] : ["-O2", "-DNDEBUG"]].flatten()
+
+def cFlags = [cppFlags, "-Werror=implicit-function-declaration"].flatten()
+
+def ccFlagsGTK3 = cppFlags
+//ccFlags.addAll(["-Wnon-virtual-dtor", "-Woverloaded-virtual", "-std=c++0x"])
+def dynamicLinkFlags = ["-shared", commonFlags,
+                 "-Wl,-z,relro",
+                 "-Wl,--gc-sections"].flatten()
+
+def staticLinkFlags = [].flatten()
+
+def linkFlags = IS_STATIC_BUILD ? staticLinkFlags : dynamicLinkFlags;
+
+if (IS_DEBUG_NATIVE) {
+    linkFlags += "-g"
+}
+
+def toolchainDir
+if (hasProperty('toolchainDir')) {
+    toolchainDir = ext.toolchainDir + "/"
+} else {
+    toolchainDir = ""
+}
+
+def gtk3CCFlags = [ "-Wno-deprecated-declarations",
+                    "-DGTK_3_MIN_MINOR_VERSION="+gtk3MinMinorVersion,
+                    "-DGTK_3_MIN_MICRO_VERSION="+gtk3MinMicroVersion];
+def gtk3LinkFlags = [ ];
+
+setupTools("freebsd_gtk3",
+    { propFile ->
+        def checkGTK3Version = execOps.exec { spec ->
+            commandLine "${toolchainDir}pkg-config", "--exists", "gtk+-3.0 >= " + gtk3MinVersion
+            ignoreExitValue = true
+        }
+
+        if (checkGTK3Version.exitValue != 0) {
+            throw new IllegalStateException("GTK3 " + gtk3MinVersion + "+ development packages not found."
+                    + " If GTK3 packages are installed, please remove the build directory and try again.")
+        }
+
+        ByteArrayOutputStream results2 = new ByteArrayOutputStream();
+        execOps.exec { spec ->
+            commandLine("${toolchainDir}pkg-config", "--cflags", "gtk+-3.0", "gthread-2.0", "xtst", "gio-unix-2.0")
+            setStandardOutput(results2);
+        }
+        propFile << "cflagsGTK3=" << results2.toString().trim() << "\n";
+
+        ByteArrayOutputStream results4 = new ByteArrayOutputStream();
+        execOps.exec { spec ->
+            commandLine("${toolchainDir}pkg-config", "--libs", "gtk+-3.0", "gthread-2.0", "xtst", "gio-unix-2.0")
+            setStandardOutput(results4);
+        }
+        propFile << "libsGTK3=" << results4.toString().trim()  << "\n";
+
+    },
+    { properties ->
+        def cflagsGTK3 = properties.getProperty("cflagsGTK3") \
+                            + " -I${project(":graphics").projectDir}/src/main/native-glass/gtk/libpipewire/include"
+        def libsGTK3 = properties.getProperty("libsGTK3")
+        if (cflagsGTK3 && libsGTK3) {
+            gtk3CCFlags.addAll(cflagsGTK3.split(" "))
+            gtk3LinkFlags.addAll(libsGTK3.split(" "))
+        }
+    }
+)
+
+def pangoCCFlags = ["-D_ENABLE_PANGO"];
+def pangoLinkFlags = [];
+setupTools("freebsd_pango_tools",
+    { propFile ->
+        ByteArrayOutputStream results = new ByteArrayOutputStream();
+        execOps.exec { spec ->
+            commandLine "${toolchainDir}pkg-config", "--cflags", "pangoft2"
+            standardOutput = results
+        }
+        propFile << "cflags=" << results.toString().trim() << "\n";
+
+        results = new ByteArrayOutputStream();
+        execOps.exec { spec ->
+            commandLine "${toolchainDir}pkg-config", "--libs", "pangoft2"
+            standardOutput = results
+        }
+        propFile << "libs=" << results.toString().trim();
+    },
+    { properties ->
+        def cflags = properties.getProperty("cflags")
+        def libs = properties.getProperty("libs")
+        if (cflags && libs) {
+            pangoCCFlags.addAll(cflags.split(" "))
+            pangoLinkFlags.addAll(libs.split(" "))
+        } else {
+            throw new IllegalStateException("FreeBSD pango packages not found.\nIf pango packages are installed, please remove the build directory and try again.")
+        }
+    }
+)
+
+def freetypeCCFlags = [ext.IS_COMPILE_PANGO ? "-D_ENABLE_PANGO" :
+                       ext.IS_COMPILE_HARFBUZZ ? "-D_ENABLE_HARFBUZZ" : ""]
+def freetypeLinkFlags = []
+setupTools("freebsd_freetype_tools",
+    { propFile ->
+        ByteArrayOutputStream results = new ByteArrayOutputStream();
+        execOps.exec { spec ->
+            commandLine "${toolchainDir}pkg-config", "--cflags", "freetype2"
+            standardOutput = results
+        }
+        propFile << "cflags=" << results.toString().trim() << "\n";
+
+        results = new ByteArrayOutputStream();
+        execOps.exec { spec ->
+            commandLine "${toolchainDir}pkg-config", "--libs", "freetype2"
+            standardOutput = results
+        }
+        propFile << "libs=" << results.toString().trim();
+    },
+    { properties ->
+        def cflags = properties.getProperty("cflags")
+        def libs = properties.getProperty("libs")
+        if (cflags && libs) {
+            freetypeCCFlags.addAll(cflags.split(" "))
+            if (!IS_STATIC_BUILD) {
+                freetypeLinkFlags.addAll(libs.split(" "))
+            }
+        } else {
+            throw new IllegalStateException("FreeBSD freetype packages not found.\nIf freetype packages are installed, please remove the build directory and try again.")
+        }
+    }
+)
+
+def compiler = IS_COMPILE_PARFAIT ? "parfait-gcc" : "${toolchainDir}cc";
+def linker = IS_STATIC_BUILD ? "ar" : IS_COMPILE_PARFAIT ? "parfait-g++" : "${toolchainDir}c++";
+
+// Strip native .so shared libraries as a postprocess step when copying them
+FREEBSD.strip = "${toolchainDir}strip"
+FREEBSD.stripArgs = [ "-x" ]
+
+FREEBSD.glass = [:]
+FREEBSD.glass.variants = ["glass", "glassgtk3"]
+
+FileTree ft_gtk_launcher = fileTree("${project(":graphics").projectDir}/src/main/native-glass/gtk/") {
+    include("**/launcher.c")
+}
+
+FileTree ft_gtk = fileTree("${project(":graphics").projectDir}/src/main/native-glass/gtk/") {
+    exclude("**/launcher.c")
+}
+
+FREEBSD.glass.glass = [:]
+FREEBSD.glass.glass.nativeSource = ft_gtk_launcher.getFiles()
+FREEBSD.glass.glass.compiler = compiler
+FREEBSD.glass.glass.ccFlags = [cppFlags, "-Werror"].flatten()
+FREEBSD.glass.glass.linker = linker
+FREEBSD.glass.glass.linkFlags = IS_STATIC_BUILD? linkFlags : [linkFlags, "-lX11", "-ldl"].flatten()
+FREEBSD.glass.glass.lib = "glass"
+
+FREEBSD.glass.glassgtk3 = [:]
+FREEBSD.glass.glassgtk3.nativeSource =  ft_gtk.getFiles()
+FREEBSD.glass.glassgtk3.compiler = compiler
+FREEBSD.glass.glassgtk3.ccFlags = IS_STATIC_BUILD ?
+        ["-fno-threadsafe-statics", cppFlags, gtk3CCFlags].flatten() :
+        [cppFlags, gtk3CCFlags, "-Werror"].flatten()
+FREEBSD.glass.glassgtk3.linker = linker
+FREEBSD.glass.glassgtk3.linkFlags = IS_STATIC_BUILD ? linkFlags : [linkFlags, gtk3LinkFlags].flatten()
+FREEBSD.glass.glassgtk3.lib = "glassgtk3"
+
+FREEBSD.decora = [:]
+FREEBSD.decora.compiler = compiler
+FREEBSD.decora.ccFlags = [cppFlags, "-ffast-math"].flatten()
+FREEBSD.decora.linker = linker
+FREEBSD.decora.linkFlags = [linkFlags].flatten()
+FREEBSD.decora.lib = "decora_sse"
+
+FREEBSD.prism = [:]
+FREEBSD.prism.nativeSource = file("${project(":graphics").projectDir}/src/main/native-prism")
+FREEBSD.prism.compiler = compiler
+FREEBSD.prism.ccFlags = [cFlags, "-DINLINE=inline"].flatten()
+FREEBSD.prism.linker = linker
+FREEBSD.prism.linkFlags = [linkFlags].flatten()
+FREEBSD.prism.lib = "prism_common"
+
+FREEBSD.prismSW = [:]
+FREEBSD.prismSW.nativeSource = file("${project(":graphics").projectDir}/src/main/native-prism-sw")
+FREEBSD.prismSW.compiler = compiler
+FREEBSD.prismSW.ccFlags = [cFlags, "-DINLINE=inline"].flatten()
+FREEBSD.prismSW.linker = linker
+FREEBSD.prismSW.linkFlags = [linkFlags].flatten()
+FREEBSD.prismSW.lib = "prism_sw"
+
+FREEBSD.iio = [:]
+FREEBSD.iio.nativeSource = [
+    file("${project("graphics").projectDir}/src/main/native-iio"),
+    file("${project("graphics").projectDir}/src/main/native-iio/libjpeg")]
+FREEBSD.iio.compiler = compiler
+FREEBSD.iio.ccFlags = [cFlags, "-fvisibility=hidden"].flatten()
+FREEBSD.iio.linker = IS_STATIC_BUILD ? "ld" : linker
+FREEBSD.iio.linkFlags = [linkFlags].flatten()
+FREEBSD.iio.lib = "javafx_iio"
+
+FREEBSD.prismES2 = [:]
+FREEBSD.prismES2.nativeSource = [
+    file("${project("graphics").projectDir}/src/main/native-prism-es2"),
+    file("${project("graphics").projectDir}/src/main/native-prism-es2/GL"),
+    file("${project("graphics").projectDir}/src/main/native-prism-es2/x11")
+]
+FREEBSD.prismES2.compiler = compiler
+FREEBSD.prismES2.ccFlags = ["-DFREEBSD", cFlags].flatten()
+FREEBSD.prismES2.linker = linker
+FREEBSD.prismES2.linkFlags =IS_STATIC_BUILD ? linkFlags : [linkFlags, "-lX11", "-lXxf86vm", "-lGL"].flatten()
+FREEBSD.prismES2.lib = "prism_es2"
+
+def closedDir = file("$projectDir/../rt-closed")
+FREEBSD.font = [:]
+FREEBSD.font.compiler = compiler
+FREEBSD.font.nativeSource = [file("${project("graphics").projectDir}/src/main/native-font")]
+FREEBSD.font.ccFlags = ["-DJFXFONT_PLUS", cppFlags].flatten()
+FREEBSD.font.linker = linker
+FREEBSD.font.linkFlags = [linkFlags].flatten()
+FREEBSD.font.lib = "javafx_font"
+
+FREEBSD.fontFreetype = [:]
+FREEBSD.fontFreetype.nativeSource = ["src/main/native-font/freetype.c"]
+FREEBSD.fontFreetype.compiler = compiler
+FREEBSD.fontFreetype.ccFlags = ["-DJFXFONT_PLUS", cFlags, freetypeCCFlags].flatten()
+FREEBSD.fontFreetype.linker = linker
+FREEBSD.fontFreetype.linkFlags = IS_STATIC_BUILD ? linkFlags : [linkFlags, freetypeLinkFlags].flatten()
+FREEBSD.fontFreetype.lib = "javafx_font_freetype"
+
+FREEBSD.fontPango = [:]
+FREEBSD.fontPango.nativeSource = ["src/main/native-font/pango.c"]
+FREEBSD.fontPango.compiler = compiler
+FREEBSD.fontPango.ccFlags = ["-DJFXFONT_PLUS", cFlags, pangoCCFlags].flatten()
+FREEBSD.fontPango.linker = linker
+FREEBSD.fontPango.linkFlags =IS_STATIC_BUILD ? linkFlags : [linkFlags, pangoLinkFlags].flatten()
+FREEBSD.fontPango.lib = "javafx_font_pango"
+
+FREEBSD.media = [:]
+FREEBSD.media.compiler = compiler
+FREEBSD.media.linker = linker
+FREEBSD.media.ar = "${toolchainDir}ar"
+
+FREEBSD.webkit = [:]
+FREEBSD.webkit.compiler = compiler
+FREEBSD.webkit.linker = linker
+FREEBSD.webkit.ccFlags = commonFlags.flatten()
+FREEBSD.webkit.linkFlags = linkFlags.flatten()

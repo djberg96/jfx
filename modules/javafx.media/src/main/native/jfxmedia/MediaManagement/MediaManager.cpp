@@ -75,7 +75,7 @@ uint32_t CMediaManager::GetInstance(CMediaManager** ppMediaManager)
 uint32_t CMediaManager::CreateInstance(CMediaManager** ppMediaManager)
 {
 #if ENABLE_PLATFORM_GSTREAMER
-#if !defined(TARGET_OS_WIN32) && !defined(TARGET_OS_MAC) && !defined(TARGET_OS_LINUX)
+#if !defined(TARGET_OS_WIN32) && !defined(TARGET_OS_MAC) && !defined(TARGET_OS_LINUX) && !defined(TARGET_OS_FREEBSD)
     return ERROR_OS_UNSUPPORTED;
 #else
 #if TARGET_OS_WIN32

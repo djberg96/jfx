@@ -33,7 +33,7 @@
     #include <windows.h>
     typedef CRITICAL_SECTION  NativeCriticalSection;
 
-#elif (TARGET_OS_LINUX || TARGET_OS_MAC)
+#elif (TARGET_OS_LINUX || TARGET_OS_FREEBSD || TARGET_OS_MAC)
 
     #include <pthread.h>
     typedef pthread_mutex_t  NativeCriticalSection;

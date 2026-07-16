@@ -27,7 +27,7 @@
 #include "ColorConverter.h"
 #include <stdio.h>
 
-#if (! TARGET_OS_LINUX || defined(__SSE2__))
+#if ((! TARGET_OS_LINUX && ! TARGET_OS_FREEBSD) || defined(__SSE2__))
 #if defined(TARGET_OS_MAC_ARM64)
 #define ENABLE_SIMD_SSE2 0
 #else

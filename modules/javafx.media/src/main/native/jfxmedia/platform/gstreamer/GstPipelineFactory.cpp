@@ -354,7 +354,7 @@ GstElement* CGstPipelineFactory::CreateAudioSinkElement()
     return CreateElement("directsoundsink");
 #elif  TARGET_OS_MAC
     return CreateElement("osxaudiosink");
-#elif  TARGET_OS_LINUX
+#elif TARGET_OS_LINUX || TARGET_OS_FREEBSD
     return CreateElement("alsasink");
 #else
     return NULL;
@@ -512,7 +512,7 @@ uint32_t CGstPipelineFactory::CreateMP4Pipeline(GstElement* pVideoSink,
     return CreateAVPipeline(true, pVideoSink, pOptions, pElements, ppPipeline);
 #elif TARGET_OS_MAC
     return ERROR_PLATFORM_UNSUPPORTED;
-#elif TARGET_OS_LINUX
+#elif TARGET_OS_LINUX || TARGET_OS_FREEBSD
     pOptions->SetStreamParser("qtdemux")->SetAudioDecoder("avaudiodecoder")->SetVideoDecoder("avvideodecoder");
     return CreateAVPipeline(false, pVideoSink, pOptions, pElements, ppPipeline);
 #else
@@ -536,7 +536,7 @@ uint32_t CGstPipelineFactory::CreateMp3AudioPipeline(CPipelineOptions *pOptions,
     pOptions->SetStreamParser("mpegaudioparse")->SetAudioDecoder("dshowwrapper");
 #elif TARGET_OS_MAC
     return ERROR_PLATFORM_UNSUPPORTED;
-#elif TARGET_OS_LINUX
+#elif TARGET_OS_LINUX || TARGET_OS_FREEBSD
     pOptions->SetStreamParser("mpegaudioparse")->SetAudioDecoder("avaudiodecoder");
 #else
     return ERROR_PLATFORM_UNSUPPORTED;
@@ -610,7 +610,7 @@ uint32_t CGstPipelineFactory::CreateHLSPipeline(GstElement* pVideoSink, CPipelin
     }
 #elif TARGET_OS_MAC
     return ERROR_PLATFORM_UNSUPPORTED;
-#elif TARGET_OS_LINUX
+#elif TARGET_OS_LINUX || TARGET_OS_FREEBSD
     if (pOptions->GetPipelineType() == CPipelineOptions::kAudioSourcePipeline)
     {
         bool bConvertFormat = false;
@@ -915,7 +915,7 @@ uint32_t CGstPipelineFactory::CreateAudioBin(const char* strParserName, const ch
 
     // Add volume element exclusively for Linux. alsamixer sets the system volume.
     // Audiosinks on other platforms allow setting application only volume level.
-#if TARGET_OS_LINUX
+#if TARGET_OS_LINUX || TARGET_OS_FREEBSD
     GstElement *volume = CreateElement ("volume");
     if (!gst_bin_add(GST_BIN(*ppAudiobin), volume))
         return ERROR_GSTREAMER_BIN_ADD_ELEMENT;
@@ -946,7 +946,7 @@ uint32_t CGstPipelineFactory::CreateAudioBin(const char* strParserName, const ch
         add(AUDIO_BALANCE, audiobal).
 #endif // TARGET_OS_WIN32
 
-#if TARGET_OS_LINUX
+#if TARGET_OS_LINUX || TARGET_OS_FREEBSD
         add(AUDIO_VOLUME, volume).
 #else // TARGET_OS_LINUX
         add(AUDIO_VOLUME, audiosink).
